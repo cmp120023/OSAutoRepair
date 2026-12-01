@@ -24,7 +24,7 @@ namespace OSAutoRepair.Areas.Identity.Pages.Account;
 /// <summary>
 /// ensures only technician can register other technians.(the register option will not be available to the public
 /// </summary>
-//[Authorize]
+[Authorize]
 public class RegisterModel : PageModel
 {
     private readonly SignInManager<IdentityUser> _signInManager;
