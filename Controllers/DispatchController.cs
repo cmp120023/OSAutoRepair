@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using OSAutoRepair.Data;
 using OSAutoRepair.Models;
+using OSAutoRepair.Services;
 using OSAutoRepair.ViewModels;
 
 namespace OSAutoRepair.Controllers
@@ -16,18 +17,21 @@ namespace OSAutoRepair.Controllers
     public class DispatchController : Controller
     {
         private readonly ApplicationDbContext _context;
+        private readonly SchedulingService _schedulingService;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="DispatchController"/> class.
         /// </summary>
         /// <param name="context">The Entity Framework database context.</param>
-        public DispatchController(ApplicationDbContext context)
+        /// <param name="schedulingService">The scheduling service handling bay capacity and cascade logic.</param>
+        public DispatchController(ApplicationDbContext context, SchedulingService schedulingService)
         {
             _context = context;
+            _schedulingService = schedulingService;
         }
 
         /// <summary>
-        /// Displays the 5-bay by 9-hour technician dispatch grid for the requested date.
+        /// Displays the 5-bay by 8-hour technician dispatch grid for the requested date.
         /// </summary>
         /// <param name="date">Optional target date; defaults to today.</param>
         /// <returns>The dispatch grid view populated with appointments and shop status.</returns>
@@ -124,9 +128,9 @@ namespace OSAutoRepair.Controllers
         {
             var targetDate = walkInForm.AppointmentDate.Date;
 
-            if (walkInForm.StartHour + walkInForm.DurationHours > 18)
+            if (walkInForm.StartHour + walkInForm.DurationHours > 17)
             {
-                ModelState.AddModelError("WalkInForm.DurationHours", "Appointment duration cannot extend past the 6:00 PM closing boundary (5:00 PM last start hour).");
+                ModelState.AddModelError("WalkInForm.DurationHours", "Appointment duration cannot extend past the 5:00 PM closing boundary (4:00 PM last start hour).");
             }
 
             var category = await _context.ServiceCategories
@@ -255,6 +259,156 @@ namespace OSAutoRepair.Controllers
             }
 
             return RedirectToAction(nameof(ClosedDates));
+        }
+
+        /// <summary>
+        /// Deletes an appointment from the dispatch grid after detaching any linked child continuation records.
+        /// </summary>
+        /// <param name="id">The primary key of the appointment to delete.</param>
+        /// <returns>A JSON result indicating whether the deletion succeeded.</returns>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeleteAppointment(int id)
+        {
+            var appointment = await _context.Appointments.FindAsync(id);
+            if (appointment == null)
+            {
+                return NotFound(new { success = false, message = "Appointment not found." });
+            }
+
+            // Detach any multi-day child appointments because ParentAppointmentId uses DeleteBehavior.NoAction
+            var childAppointments = await _context.Appointments
+                .Where(a => a.ParentAppointmentId == id)
+                .ToListAsync();
+
+            foreach (var child in childAppointments)
+            {
+                child.ParentAppointmentId = null;
+            }
+
+            _context.Appointments.Remove(appointment);
+            await _context.SaveChangesAsync();
+
+            return Json(new { success = true });
+        }
+
+        /// <summary>
+        /// Resizes an appointment's duration from the dispatch grid's right-edge drag handle
+        /// and automatically cascades any overlapped jobs to open bays or subsequent time slots.
+        /// </summary>
+        /// <param name="input">The resize request containing appointment ID and target duration.</param>
+        /// <returns>A JSON response summarizing the updated duration and any bumped appointments.</returns>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ResizeAppointment([FromBody] ResizeAppointmentInputModel input)
+        {
+            if (input == null || input.AppointmentId <= 0)
+            {
+                return BadRequest(new { success = false, message = "Invalid resize request." });
+            }
+
+            var result = await _schedulingService.ExtendDurationWithCascadeAsync(
+                input.AppointmentId,
+                input.NewDurationHours);
+
+            if (!result.Success)
+            {
+                return NotFound(new { success = false, message = result.Message });
+            }
+
+            var bumpedSummaries = result.BumpedAppointments.Select(b => new
+            {
+                appointmentId = b.AppointmentId,
+                customerName = $"{b.CustomerFirstName} {b.CustomerLastName}",
+                newDate = b.AppointmentDate.ToString("yyyy-MM-dd"),
+                newBay = b.BayNumber,
+                newStartHour = b.StartHour
+            });
+
+            return Json(new
+            {
+                success = true,
+                message = result.Message,
+                updatedDurationHours = result.UpdatedDurationHours,
+                bumped = bumpedSummaries
+            });
+        }
+
+        /// <summary>
+        /// Clones a copied appointment onto a target date, bay, and start hour for multi-day continuation jobs,
+        /// linking the new record via <see cref="Appointment.ParentAppointmentId"/>.
+        /// </summary>
+        /// <param name="input">The paste target coordinates and source appointment ID.</param>
+        /// <returns>A JSON status response indicating whether the appointment was pasted.</returns>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> PasteAppointment([FromBody] PasteAppointmentInputModel input)
+        {
+            if (input == null || input.SourceAppointmentId <= 0)
+            {
+                return BadRequest(new { success = false, message = "No copied appointment found." });
+            }
+
+            var source = await _context.Appointments
+                .AsNoTracking()
+                .FirstOrDefaultAsync(a => a.AppointmentId == input.SourceAppointmentId);
+
+            if (source == null)
+            {
+                return NotFound(new { success = false, message = "Original copied appointment no longer exists." });
+            }
+
+            if (input.TargetBayNumber < 1 || input.TargetBayNumber > 5 || input.TargetStartHour < 9 || input.TargetStartHour > 16)
+            {
+                return BadRequest(new { success = false, message = "Target bay or start hour is outside shop hours." });
+            }
+
+            var targetDate = input.TargetDate.Date;
+            int clampedDuration = Math.Clamp(source.DurationHours, 1, Math.Max(1, 17 - input.TargetStartHour));
+            int proposedEnd = input.TargetStartHour + clampedDuration;
+
+            bool hasConflict = await _context.Appointments.AnyAsync(a =>
+                a.AppointmentDate == targetDate &&
+                a.BayNumber == input.TargetBayNumber &&
+                a.StartHour < proposedEnd &&
+                (a.StartHour + a.DurationHours) > input.TargetStartHour);
+
+            if (hasConflict)
+            {
+                return Conflict(new
+                {
+                    success = false,
+                    message = $"Bay {input.TargetBayNumber} already has a conflicting appointment during that time window."
+                });
+            }
+
+            var clonedAppointment = new Appointment
+            {
+                ParentAppointmentId = source.ParentAppointmentId ?? source.AppointmentId,
+                AppointmentDate = targetDate,
+                BayNumber = input.TargetBayNumber,
+                StartHour = input.TargetStartHour,
+                DurationHours = clampedDuration,
+                ServiceCategoryId = source.ServiceCategoryId,
+                CustomerFirstName = source.CustomerFirstName,
+                CustomerLastName = source.CustomerLastName,
+                CustomerPhone = source.CustomerPhone,
+                CustomerEmail = source.CustomerEmail,
+                CustomerServiceNotes = source.CustomerServiceNotes,
+                TechnicianServiceNotes = source.TechnicianServiceNotes,
+                EstimatedCost = source.EstimatedCost,
+                CreatedAtUtc = DateTime.UtcNow
+            };
+
+            _context.Appointments.Add(clonedAppointment);
+            await _context.SaveChangesAsync();
+
+            return Json(new
+            {
+                success = true,
+                message = $"Pasted {source.CustomerFirstName} {source.CustomerLastName} into Bay {clonedAppointment.BayNumber}.",
+                newAppointmentId = clonedAppointment.AppointmentId
+            });
         }
 
         /// <summary>

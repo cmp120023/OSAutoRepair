@@ -16,14 +16,15 @@ O.S. Auto Repair streamlines customer appointment intake and technician bay disp
 * **Landing Page:** Displays shop overview, Burien location/contact information, operating hours (Tuesday–Saturday, 9:00 AM – 5:00 PM), and active service categories (`Oil` and `Repair`).
 * **Self-Service Appointment Booking:** Customers submit contact details, preferred date/time, service category, and issue notes without creating an account.
 * **48-Hour Lead-Time & Closure Enforcement:** Blocks bookings earlier than `Today + 2 days`, as well as Sundays, Mondays, and shop holidays stored in `ClosedDates`.
-* **Real-Time Slot Availability:** Dynamically filters available 1-hour time slots based on existing bay capacity and service duration.
+* **Real-Time Slot Availability:** Dynamically filters available 1-hour time slots (`9:00 AM – 4:00 PM` start times, finishing by `5:00 PM`) based on existing bay capacity and service duration.
 * **Automated Lowest-Bay Assignment:** Automatically assigns new bookings to the lowest available service bay (`Bay 1`–`Bay 5`) behind the scenes without exposing internal bay numbers to customers.
 
 ### Technician Portal (`[Authorize]`)
 * **Locked Technician Registration:** Only logged-in technicians can register new technician accounts; public registration is disabled.
-* **5-Bay × 9-Hour Spreadsheet Dispatch Grid (`/Dispatch`):**
-  * Visual matrix mapping **Bays 1–5** against **9:00 AM – 5:00 PM** hourly columns.
-  * **Click-to-Inspect Slide-Over Drawer:** View customer contact details and issue notes, and edit internal `TechnicianServiceNotes` (vehicle/parts info) and `EstimatedCost`.
+* **5-Bay × 8-Hour Spreadsheet Dispatch Grid (`/Dispatch`):**
+  * Visual matrix mapping **Bays 1–5** against **9:00 AM – 5:00 PM** hourly range columns (`9:00 – 10:00 AM` through `4:00 – 5:00 PM`).
+  * **Click-to-Inspect Slide-Over Drawer:** View customer contact details and issue notes, edit internal `TechnicianServiceNotes` (vehicle/parts info) and `EstimatedCost`, or delete appointments.
+  * **Right-Click Context Menu:** Quickly inspect/edit notes, copy an appointment (`Ctrl+C`), or delete an appointment directly from the grid.
   * **Same-Day Walk-In Override:** Schedule walk-in jobs for the current day or any future date on a specific bay, bypassing the 2-day customer lead-time restriction.
   * **Edge-Drag Duration Extension & Cascade Bumping:** Dragging an appointment's right border updates `DurationHours` inside a database transaction and automatically shifts overlapped appointments to an open bay or the next available time slot.
   * **Cross-Day Copy & Paste (`Ctrl+C` / `Ctrl+V`):** Duplicate multi-day repairs onto other dates while linking continuation blocks via `ParentAppointmentId`.
@@ -55,7 +56,7 @@ OSAutoRepair/
 ├── Data/                           # ApplicationDbContext, EF Core migrations & seed data
 ├── Models/                         # Appointment, ServiceCategory, ClosedDate, TireStorageItem
 ├── Services/                       # SchedulingService (availability, auto-bay & cascade logic)
-├── ViewModels/                     # PublicBookingViewModel, DispatchViewModel, input DTOs
+├── ViewModels/                     # PublicBookingViewModel, DispatchViewModels, input DTOs
 ├── Views/                          # Razor views for Public Storefront, Dispatch Grid & Tire Storage
 ├── wwwroot/                        # Static assets & dispatch-grid.js
 ├── Program.cs                      # DI container, Identity & middleware configuration
@@ -101,7 +102,7 @@ OSAutoRepair/
 | :--- | :--- | :--- |
 | **Authentication** | None (`[AllowAnonymous]`) | Required (`[Authorize]`) |
 | **Advance Lead Time** | Minimum `Today + 2 days` | Same-day walk-ins allowed |
-| **Shop Hours** | Tue–Sat, 9:00 AM – 5:00 PM (1-hr slots, finishing by 6:00 PM) | Tue–Sat, 9:00 AM – 5:00 PM |
+| **Shop Hours** | Tue–Sat, 9:00 AM – 5:00 PM (`9:00 AM – 4:00 PM` start times, finishing by `5:00 PM`) | Tue–Sat, 9:00 AM – 5:00 PM |
 | **Bay Selection** | Auto-assigned lowest open bay (`1`–`5`), hidden from UI | Full visibility & control over Bays `1`–`5` |
 | **Account Creation** | Disabled | Logged-in technicians only |
 
