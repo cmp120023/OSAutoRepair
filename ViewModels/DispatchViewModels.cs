@@ -5,7 +5,7 @@ using OSAutoRepair.Models;
 namespace OSAutoRepair.ViewModels
 {
     /// <summary>
-    /// View model representing the technician 5-bay by 9-hour spreadsheet dispatch grid for a single date.
+    /// View model representing the technician 5-bay by 8-hour spreadsheet dispatch grid for a single date.
     /// </summary>
     public class DispatchGridViewModel
     {
@@ -85,10 +85,10 @@ namespace OSAutoRepair.ViewModels
         public int BayNumber { get; set; } = 1;
 
         /// <summary>
-        /// Gets or sets the starting hour in 24-hour shop time (9 = 9:00 AM through 17 = 5:00 PM).
+        /// Gets or sets the starting hour in 24-hour shop time (9 = 9:00 AM through 16 = 4:00 PM).
         /// </summary>
         [Required]
-        [Range(9, 17, ErrorMessage = "Start hour must be between 9:00 AM and 5:00 PM.")]
+        [Range(9, 16, ErrorMessage = "Start hour must be between 9:00 AM and 4:00 PM.")]
         public int StartHour { get; set; } = 9;
 
         /// <summary>
@@ -177,5 +177,47 @@ namespace OSAutoRepair.ViewModels
         /// Gets or sets all existing closed dates ordered chronologically.
         /// </summary>
         public List<ClosedDate> ExistingClosedDates { get; set; } = new();
+    }
+
+    /// <summary>
+    /// Represents the JSON payload sent when dragging an appointment's right edge to resize its duration.
+    /// </summary>
+    public class ResizeAppointmentInputModel
+    {
+        /// <summary>
+        /// Gets or sets the ID of the appointment being resized.
+        /// </summary>
+        public int AppointmentId { get; set; }
+
+        /// <summary>
+        /// Gets or sets the requested duration in whole hours (1 through 8).
+        /// </summary>
+        public int NewDurationHours { get; set; }
+    }
+
+    /// <summary>
+    /// Represents the JSON payload sent when pasting a copied appointment onto a target grid cell.
+    /// </summary>
+    public class PasteAppointmentInputModel
+    {
+        /// <summary>
+        /// Gets or sets the ID of the source appointment stored in the technician's clipboard.
+        /// </summary>
+        public int SourceAppointmentId { get; set; }
+
+        /// <summary>
+        /// Gets or sets the target calendar date for the pasted appointment.
+        /// </summary>
+        public DateTime TargetDate { get; set; }
+
+        /// <summary>
+        /// Gets or sets the target service bay number (1 through 5).
+        /// </summary>
+        public int TargetBayNumber { get; set; }
+
+        /// <summary>
+        /// Gets or sets the target starting hour in 24-hour shop time (9 through 16).
+        /// </summary>
+        public int TargetStartHour { get; set; }
     }
 }

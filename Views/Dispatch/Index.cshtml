@@ -17,10 +17,11 @@
 
     .dispatch-grid {
         display: grid;
-        grid-template-columns: 110px repeat(9, minmax(135px, 1fr));
+        grid-template-columns: 110px repeat(8, minmax(140px, 1fr));
         grid-template-rows: 46px repeat(5, 88px);
-        min-width: 1325px;
+        min-width: 1230px;
     }
+
 
     .grid-header-cell {
         background-color: #212529;
@@ -120,6 +121,38 @@
         overflow: hidden;
         text-overflow: ellipsis;
     }
+
+
+    .appointment-block.is-selected {
+        outline: 3px solid #ffc107;
+        outline-offset: 1px;
+    }
+
+    .appointment-block.is-resizing {
+        opacity: 0.85;
+        z-index: 10;
+    }
+
+    .resize-handle {
+        position: absolute;
+        top: 0;
+        right: 0;
+        width: 10px;
+        height: 100%;
+        cursor: ew-resize;
+        background: linear-gradient(to right, transparent, rgba(255, 255, 255, 0.35));
+    }
+
+        .resize-handle:hover {
+            background: rgba(255, 255, 255, 0.6);
+        }
+
+    .grid-slot-cell.paste-target-hover {
+        background-color: #e7f1ff;
+        outline: 2px dashed #0d6efd;
+        outline-offset: -2px;
+    }
+
 </style>
 
 <!-- Top Toolbar -->
@@ -190,17 +223,27 @@
     </div>
 }
 
+<div id="gridInteractionToast" class="alert d-none py-2 small mb-3" role="alert"></div>
+
+<div id="clipboardStatusBanner" class="alert alert-info d-none d-flex justify-content-between align-items-center py-2 mb-3">
+    <span id="clipboardStatusText" class="small fw-semibold"></span>
+    <button type="button" class="btn btn-sm btn-outline-dark" id="clearClipboardBtn">Clear Clipboard</button>
+</div>
+
+
 <!-- 5x9 Spreadsheet Dispatch Grid -->
 <div class="dispatch-grid-wrapper shadow-sm mb-4">
     <div class="dispatch-grid" id="dispatchGrid" data-selected-date="@Model.SelectedDate.ToString("yyyy-MM-dd")">
         <!-- Header Row (Row 1) -->
         <div class="grid-header-cell grid-header-corner" style="grid-row: 1; grid-column: 1;">Bay / Time</div>
-        @for (int hour = 9; hour <= 17; hour++)
+        @for (int hour = 9; hour <= 16; hour++)
         {
-            int colIndex = hour - 9 + 2;
-            var label = DateTime.Today.AddHours(hour).ToString("h:00 tt");
-            <div class="grid-header-cell" style="grid-row: 1; grid-column: @colIndex;">@label</div>
+            <div class="grid-header-cell" style="grid-row: 1; grid-column: @(hour - 9 + 2);">
+                @($"{DateTime.Today.AddHours(hour):h:00} – {DateTime.Today.AddHours(hour + 1):h:00 tt}")
+            </div>
         }
+
+
 
         <!-- Background Cells for Bays 1-5 (Rows 2-6) -->
         @for (int bay = 1; bay <= 5; bay++)
@@ -208,7 +251,7 @@
             int rowIndex = bay + 1;
             <div class="bay-label-cell" style="grid-row: @rowIndex; grid-column: 1;">Bay @bay</div>
 
-            for (int hour = 9; hour <= 17; hour++)
+            for (int hour = 9; hour <= 16; hour++)
             {
                 int colIndex = hour - 9 + 2;
                 <div class="grid-slot-cell @(Model.IsShopClosed ? "closed-day-slot" : "")"
@@ -226,7 +269,7 @@
         {
             int rowIndex = appt.BayNumber + 1;
             int startCol = appt.StartHour - 9 + 2;
-            int maxSpan = Math.Min(appt.DurationHours, 18 - appt.StartHour);
+            int maxSpan = Math.Min(appt.DurationHours, 17 - appt.StartHour);
             int spanCols = Math.Max(1, maxSpan);
 
             var categoryName = appt.ServiceCategory?.Name ?? "Service";
@@ -244,14 +287,18 @@
                  data-bay="@appt.BayNumber"
                  data-start-hour="@appt.StartHour"
                  data-duration="@appt.DurationHours"
-                 onclick="openInspectDrawer(@appt.AppointmentId)">
+                 data-customer-name="@appt.CustomerFirstName @appt.CustomerLastName"
+                 data-category-name="@categoryName"
+                 onclick="if (!this.dataset.justResized) openInspectDrawer(@appt.AppointmentId)">
                 <div class="d-flex justify-content-between align-items-center gap-1">
                     <span class="badge bg-dark bg-opacity-50">@categoryName</span>
                     <small class="opacity-75">@appt.DurationHours hr@(appt.DurationHours == 1 ? "" : "s")</small>
                 </div>
                 <div class="appointment-title">@appt.CustomerFirstName @appt.CustomerLastName</div>
                 <div class="appointment-sub">@appt.CustomerPhone &bull; Ends @endHourText</div>
+                <div class="resize-handle" title="Drag right edge to extend/shrink duration"></div>
             </div>
+
         }
     </div>
 </div>
@@ -323,6 +370,9 @@
     <button type="button" class="dropdown-item" id="ctxInspectBtn">
         Inspect / Edit Notes
     </button>
+    <button type="button" class="dropdown-item" id="ctxCopyBtn">
+        Copy Appointment (Ctrl+C)
+    </button>
     <div class="dropdown-divider"></div>
     <button type="button" class="dropdown-item text-danger fw-semibold" id="ctxDeleteBtn">
         Delete Appointment
@@ -358,7 +408,7 @@
                         <div class="col-md-4">
                             <label asp-for="WalkInForm.StartHour" class="form-label fw-semibold"></label>
                             <select asp-for="WalkInForm.StartHour" class="form-select" id="walkInHourSelect">
-                                @for (int h = 9; h <= 17; h++)
+                                @for (int h = 9; h <= 16; h++)
                                 {
                                     <option value="@h">@DateTime.Today.AddHours(h).ToString("h:00 tt")</option>
                                 }
@@ -427,6 +477,8 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+
+    <script src="~/js/dispatch-grid.js" asp-append-version="true"></script>
 
     <script>
         let inspectOffcanvas = null;
@@ -611,5 +663,22 @@
                 apptContextMenu.style.display = 'none';
             }
         });
+
+        document.getElementById('ctxCopyBtn').addEventListener('click', function () {
+            apptContextMenu.style.display = 'none';
+            if (contextMenuTargetId && window.DispatchGridInteractions) {
+                window.DispatchGridInteractions.copyAppointmentById(contextMenuTargetId);
+            }
+        });
+
+        document.querySelectorAll('.grid-slot-cell').forEach(cell => {
+            cell.addEventListener('contextmenu', async function (e) {
+                if (window.DispatchGridInteractions && window.DispatchGridInteractions.hasCopiedAppointment()) {
+                    e.preventDefault();
+                    await window.DispatchGridInteractions.pasteToSlot(this);
+                }
+            });
+        });
+
     </script>
 }
