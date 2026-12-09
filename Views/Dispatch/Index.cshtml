@@ -305,6 +305,9 @@
                 <button type="submit" class="btn btn-primary fw-semibold" id="saveDrawerBtn">
                     Save Technician Notes &amp; Estimate
                 </button>
+                <button type="button" id="btnDeleteAppointment" class="btn btn-outline-danger">
+                    Delete Appointment
+                </button>
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="offcanvas">
                     Close Drawer
                 </button>
@@ -312,6 +315,20 @@
         </form>
     </div>
 </div>
+
+<!-- Right-Click Context Menu for Appointment Blocks -->
+<div id="apptContextMenu"
+     class="dropdown-menu shadow-sm"
+     style="display: none; position: fixed; z-index: 1080; min-width: 170px;">
+    <button type="button" class="dropdown-item" id="ctxInspectBtn">
+        Inspect / Edit Notes
+    </button>
+    <div class="dropdown-divider"></div>
+    <button type="button" class="dropdown-item text-danger fw-semibold" id="ctxDeleteBtn">
+        Delete Appointment
+    </button>
+</div>
+
 
 <!-- Walk-In / Same-Day Override Modal -->
 <div class="modal fade" id="walkInModal" tabindex="-1" aria-labelledby="walkInModalLabel" aria-hidden="true">
@@ -513,6 +530,85 @@
                 alertBox.className = 'alert alert-danger py-2 small';
             } finally {
                 saveBtn.disabled = false;
+            }
+        });
+
+        let contextMenuTargetId = null;
+        const apptContextMenu = document.getElementById('apptContextMenu');
+
+        async function deleteAppointmentById(appointmentId) {
+            if (!appointmentId) return;
+
+            if (!confirm(`Are you sure you want to permanently delete Appointment #${appointmentId}?`)) {
+                return;
+            }
+
+            const token = document.querySelector('#drawerUpdateForm input[name="__RequestVerificationToken"]').value;
+            const formData = new URLSearchParams();
+            formData.append('id', appointmentId);
+
+            try {
+                const response = await fetch('@Url.Action("DeleteAppointment", "Dispatch")', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'RequestVerificationToken': token
+                    },
+                    body: formData.toString()
+                });
+
+                const result = await response.json();
+                if (!response.ok || !result.success) {
+                    throw new Error(result.message || 'Unable to delete appointment.');
+                }
+
+                window.location.reload();
+            } catch (err) {
+                alert(err.message || 'Error deleting appointment.');
+            }
+        }
+
+        // 1. Delete from Side Drawer
+        document.getElementById('btnDeleteAppointment').addEventListener('click', function () {
+            const appointmentId = parseInt(document.getElementById('drawerAppointmentId').value, 10);
+            deleteAppointmentById(appointmentId);
+        });
+
+
+        // 2. Right-Click Context Menu on Appointment Blocks
+        document.querySelectorAll('.appointment-block').forEach(block => {
+            block.addEventListener('contextmenu', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+
+                contextMenuTargetId = parseInt(this.dataset.appointmentId, 10);
+                apptContextMenu.style.left = `${e.clientX}px`;
+                apptContextMenu.style.top = `${e.clientY}px`;
+                apptContextMenu.style.display = 'block';
+            });
+        });
+
+        document.getElementById('ctxInspectBtn').addEventListener('click', function () {
+            apptContextMenu.style.display = 'none';
+            if (contextMenuTargetId) {
+                openInspectDrawer(contextMenuTargetId);
+            }
+        });
+
+        document.getElementById('ctxDeleteBtn').addEventListener('click', function () {
+            apptContextMenu.style.display = 'none';
+            if (contextMenuTargetId) {
+                deleteAppointmentById(contextMenuTargetId);
+            }
+        });
+
+        // Hide context menu when clicking elsewhere or pressing Escape
+        document.addEventListener('click', () => {
+            apptContextMenu.style.display = 'none';
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                apptContextMenu.style.display = 'none';
             }
         });
     </script>
