@@ -258,6 +258,38 @@ namespace OSAutoRepair.Controllers
         }
 
         /// <summary>
+        /// Deletes an appointment from the dispatch grid after detaching any linked child continuation records.
+        /// </summary>
+        /// <param name="id">The primary key of the appointment to delete.</param>
+        /// <returns>A JSON result indicating whether the deletion succeeded.</returns>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeleteAppointment(int id)
+        {
+            var appointment = await _context.Appointments.FindAsync(id);
+            if (appointment == null)
+            {
+                return NotFound(new { success = false, message = "Appointment not found." });
+            }
+
+            // Detach any multi-day child appointments because ParentAppointmentId uses DeleteBehavior.NoAction
+            var childAppointments = await _context.Appointments
+                .Where(a => a.ParentAppointmentId == id)
+                .ToListAsync();
+
+            foreach (var child in childAppointments)
+            {
+                child.ParentAppointmentId = null;
+            }
+
+            _context.Appointments.Remove(appointment);
+            await _context.SaveChangesAsync();
+
+            return Json(new { success = true });
+        }
+
+
+        /// <summary>
         /// Builds the populated dispatch grid view model for a given date.
         /// </summary>
         /// <param name="selectedDate">The normalized date to load.</param>
