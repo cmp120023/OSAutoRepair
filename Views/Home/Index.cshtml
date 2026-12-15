@@ -5,20 +5,30 @@
 }
 
 <!-- Hero Section -->
-<div class="p-5 mb-4 bg-dark text-white rounded-3 shadow-sm">
-    <div class="container-fluid py-3">
-        <span class="badge bg-warning text-dark mb-2">5-Bay Full-Service Workshop</span>
-        <h1 class="display-5 fw-bold">O.S. Auto Repair</h1>
-        <p class="col-md-8 fs-5 text-light">
-            Honest, straightforward automotive maintenance and repair. Schedule your service online in seconds—no account required.
-        </p>
-        <div class="mt-4">
+<div class="card border-0 rounded-3 shadow-sm overflow-hidden mb-4 bg-dark text-white">
+    <div class="text-center" style="background-color: #9e1419;">
+        <img src="~/images/os-auto-repair-logo.jpg"
+             asp-append-version="true"
+             alt="O.S. Auto Repair and Service Logo"
+             class="img-fluid w-100"
+             style="max-height: 400px; object-fit: contain;" />
+    </div>
+    <div class="card-body p-4 p-md-5 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <span class="badge bg-warning text-dark mb-2">5-Bay Full-Service Workshop</span>
+            <h1 class="h2 fw-bold mb-1">O.S. Auto Repair</h1>
+            <p class="text-light mb-0">
+                Honest, straightforward automotive maintenance and repair. Schedule your service online in seconds—no account required.
+            </p>
+        </div>
+        <div class="flex-shrink-0">
             <a asp-controller="Home" asp-action="Book" class="btn btn-warning btn-lg fw-semibold px-4">
                 Book an Appointment
             </a>
         </div>
     </div>
 </div>
+
 
 <!-- Shop Info Cards -->
 <div class="row g-4 mb-5">
